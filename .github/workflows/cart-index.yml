@@ -18,7 +18,7 @@ jobs:
           node <<'JS'
           const fs=require('fs'), {produtos}=JSON.parse(fs.readFileSync('upselling_final.json','utf8'));
           if(!produtos.length)throw Error('catalogo vazio');
-          const byRef=new Map(), buckets=Array.from({length:256},()=>({refs:Object.create(null),items:Object.create(null)}));
+          const byRef=new Map(), buckets=Array.from({length:256},()=>({localized:1,refs:Object.create(null),items:Object.create(null)}));
           const bucket=ref=>Array.from(ref).reduce((h,c)=>(h*31+c.codePointAt(0))&255,0);
           for(const p of produtos){
             if(p.mpn)byRef.set(p.mpn,p);
@@ -38,7 +38,7 @@ jobs:
               const price=Math.round((Number(x.sale_price)||Number(x.price))*100),name=x.title?.pt||(typeof x.title==='string'&&x.title);
               if(!name||!(price>0)||!Object.keys(sizes).length||!x.image)continue;
               b.refs[ref].push(id);
-              b.items[id]={mpn:x.mpn,reference:x.reference,name,brand:x.brand||'',price,sizes,image:x.image,discounted:price<Math.round(Number(x.price)*100)};
+              b.items[id]={mpn:x.mpn,reference:x.reference,name,es:x.title?.es||undefined,en:x.title?.en||undefined,brand:x.brand||'',price,sizes,image:x.image,discounted:price<Math.round(Number(x.price)*100)};
             }
           }
           fs.mkdirSync('bzr-recs',{recursive:true});
