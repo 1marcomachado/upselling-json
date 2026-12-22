@@ -1,0 +1,50 @@
+name: Sugestoes compactas do carrinho
+on:
+  push:
+    branches: [main]
+    paths: [upselling_final.json, .github/workflows/cart-index.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: bzr-cart-index
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - run: |
+          node <<'JS'
+          const fs=require('fs'), {produtos}=JSON.parse(fs.readFileSync('upselling_final.json','utf8'));
+          if(!produtos.length)throw Error('catalogo vazio');
+          const byRef=new Map(), buckets=Array.from({length:256},()=>({refs:Object.create(null),items:Object.create(null)}));
+          const bucket=ref=>Array.from(ref).reduce((h,c)=>(h*31+c.codePointAt(0))&255,0);
+          for(const p of produtos){
+            if(p.mpn)byRef.set(p.mpn,p);
+            if(p.reference)byRef.set(p.reference,p);
+          }
+          for(const [key,p] of byRef){
+            const ref=String(key),b=buckets[bucket(ref)];
+            let ids=p.sugestoes||[];
+            if(!ids.length && ref==='IM8906-274')ids=(byRef.get('DQ8066-252')?.sugestoes||[]).filter(id=>{
+              const x=byRef.get(id);
+              return x?.age_group==='adulto'&&x.category!=='Roupa > Calças'&&!/^calças\b/i.test(x.title?.pt||'');
+            });
+            b.refs[ref]=[];
+            for(const id of ids){
+              const x=byRef.get(id);if(!x)continue;
+              const sizes=Object.fromEntries((x.variantes||[]).filter(v=>v.availability==='in stock'&&v.size&&Number(v.id)>0).map(v=>[v.size,v.id]));
+              const price=Math.round((Number(x.sale_price)||Number(x.price))*100),name=x.title?.pt||(typeof x.title==='string'&&x.title);
+              if(!name||!(price>0)||!Object.keys(sizes).length||!x.image)continue;
+              b.refs[ref].push(id);
+              b.items[id]={mpn:x.mpn,reference:x.reference,name,brand:x.brand||'',price,sizes,image:x.image,discounted:price<Math.round(Number(x.price)*100)};
+            }
+          }
+          fs.mkdirSync('bzr-recs',{recursive:true});
+          buckets.forEach((v,i)=>fs.writeFileSync('bzr-recs/'+i+'.json',JSON.stringify(v)));
+          JS
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bzr-recs
+          git diff --cached --quiet || (git commit -m "Atualizar sugestões do carrinho" && git push origin HEAD:main)
